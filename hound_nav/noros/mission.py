@@ -3,7 +3,7 @@
 
 Inputs: control_state, map_odom, gps, gps_fix_type, mission_gps, goal (body: action, pose, frame), tick.
 Outputs: goal (body: id, pose = x y yaw in odom, or empty = stop), sent every tick, so a restarted manager gets it too;
-waypoints (a path for RViz), once a second.
+waypoints (a path for RViz), once a second; health.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import numpy as np
 from dora import Node
-from perception_models.dora_io import decode, encode
+from perception_models.dora_io import Health, decode, encode
 
 from hound_nav.nav_config import load_hound_nav_config
 from hound_nav.noros import path_body
@@ -46,6 +46,7 @@ def main() -> None:
     dora = Node()
     mission = Mission(load_hound_nav_config().get("mission_manager") or {})
     next_path = next_log = 0.0
+    health = Health(dora, "nav_mission")
     for event in dora:
         if event["type"] == "STOP":
             break
@@ -57,8 +58,11 @@ def main() -> None:
             except Exception:  # a bad message or a missing mission file must not end the mission that runs
                 traceback.print_exc()
             continue
+        health.send()
+        t0 = time.perf_counter()
         gid, pose = mission.goal()
         dora.send_output("goal", encode("goal", {"id": gid, "pose": np.zeros(0) if pose is None else pose}))
+        health.add("goal", (time.perf_counter() - t0) * 1e3)
         now = time.monotonic()
         if now >= next_path:
             next_path = now + 1.0

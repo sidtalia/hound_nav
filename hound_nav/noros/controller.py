@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Dora controller node: MPPI follows the track. Inputs: map, track. Output: drive_command, for the FCU node
-(steering angle in rad and speed in m/s; with 3 controls a twist).
+"""Dora controller node: MPPI follows the track. Inputs: map, track. Outputs: drive_command, for the FCU node
+(steering angle in rad and speed in m/s; with 3 controls a twist), health.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ def main() -> None:
 
     import numpy as np
     import torch
-    from perception_models.dora_io import encode
+    from perception_models.dora_io import Health, encode
 
     from hound_nav.cuda_cache import ensure_torch_extensions_dir
     from hound_nav.deps_path import load_class, setup_dependency_paths
@@ -74,15 +74,18 @@ def main() -> None:
     action = np.zeros(nu)
     cooldown_until = log_time = halt_log = 0.0
     times = []
+    health = Health(dora, "nav_controller")
 
     def on_map(m) -> None:
         nonlocal center, map_gen
         if m["map_gen"] == map_gen:
             return
+        t0 = time.perf_counter()
         height, normal = tensor(m["height"]), tensor(m["normals"])
         controller.Dynamics.set_BEV(height, normal)
         controller.Costs.set_BEV(height, normal, tensor(m["costmap"]))
         center, map_gen = np.array(m["map_center"][:2], dtype=np.float64), m["map_gen"]
+        health.add("take a new map", (time.perf_counter() - t0) * 1e3)
 
     def on_track(tr) -> None:
         nonlocal action, cooldown_until, log_time, halt_log
@@ -104,6 +107,7 @@ def main() -> None:
             action = np.clip(action, [-steer_lim, min_spd], [steer_lim, max_spd])
         now = time.perf_counter()
         times.append(now - t0)
+        health.add("MPPI", (now - t0) * 1e3)
         if controller.Costs.constraint_violation:
             if state[6] > 0.5:
                 controller.reset()
@@ -127,6 +131,7 @@ def main() -> None:
             break
         if event["type"] != "INPUT":
             continue
+        health.send()
         try:
             if event["id"] == "map":
                 on_map(unpack_map(event["value"], event["metadata"]))

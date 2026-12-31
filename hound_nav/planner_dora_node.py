@@ -25,6 +25,7 @@ import numpy as np
 import torch
 from dora import Node
 from hound_nav.pdef_codec import pack_plan, unpack_pdef
+from perception_models.dora_io import Health
 
 
 def _search(
@@ -108,7 +109,10 @@ def _search(
 
 def main() -> None:
     setup_dependency_paths()
-    from ighastar.scripts.common_utils import create_planner
+    from hound_nav.deps_path import load_class
+
+    # The search from IGHAStar with the vehicle models of simplified_nav_models.
+    create_planner = load_class("simplified_nav_models/load_model.py", "load_model")
     from hound_nav.nav_config import load_hound_nav_config, stack_config
 
     launch_cfg = load_hound_nav_config()
@@ -127,10 +131,14 @@ def main() -> None:
     dt_log_t = 0.0
     log_period_s = 1.0
     dora = Node()
+    health = Health(dora, "nav_planner")
     for event in dora:
         if event is None or event.get("type") == "STOP":
             break
-        if event.get("type") != "INPUT" or event.get("id") != "pdef":
+        if event.get("type") != "INPUT":
+            continue
+        health.send()
+        if event.get("id") != "pdef":
             continue
         try:
             pdef = unpack_pdef(event.get("value"), event.get("metadata") or {})
@@ -178,6 +186,7 @@ def main() -> None:
             traceback.print_exc()
             ok, path, expansions = False, None, 0
         dt = time.perf_counter() - t0
+        health.add("search", dt * 1e3)
         n = 0 if path is None else len(path)
         gxy = pdef["goal"]
         sxy = pdef["start"]
