@@ -695,10 +695,10 @@ def main() -> None:
                 stamp = ros.get_clock().now()
                 if ok and path is not None:
                     stored = np.array(path, dtype=np.float64, copy=True)
-                    # g on a new search starts at 0. Shift it onto this clock,
+                    # The path's clock starts at 0. Shift it onto this clock,
                     # the same way the Push-T planner adds t_world at query time.
-                    if stored.ndim == 2 and stored.shape[1] >= 5 and stored.shape[0] >= 1:
-                        stored[:, -1] = stored[:, -1] + float(query_clock)
+                    if stored.ndim == 2 and stored.shape[1] >= 6 and stored.shape[0] >= 1:
+                        stored[:, -2] = stored[:, -2] + float(query_clock)
                     traj.replace(stored)
                     first_path = True
                     expansion_limit = default_expansion_limit

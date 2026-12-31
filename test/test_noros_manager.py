@@ -34,8 +34,9 @@ def step(m, now, x=0.0):
 
 
 def plan(m, n=40, dt=0.05):
-    path = np.zeros((n, 5))
+    path = np.zeros((n, 6))  # x y yaw v clock g
     path[:, 0], path[:, 3], path[:, 4] = np.arange(n) * 0.1, 2.0, np.arange(n) * dt
+    path[:, 5] = np.where(np.arange(n) < n // 2, path[:, 4], path[:, 4] - n * dt)  # Bi-IGHA*: minus on the goal half
     m.on_plan(*pack_plan(path, success=True, expansions=5))
 
 

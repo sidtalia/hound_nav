@@ -1,9 +1,8 @@
 """Index an IGHA* path by its stamped time, not by row count.
 
-``path[:, -1]`` is cumulative cost ``g`` in seconds. It is non-decreasing.
-Holonomic search writes one ``g`` onto every intermediate of an edge
-(the edge cost is ``timesteps * dt``). This module does not invent a time
-per row.
+A path row is the state, then the clock, then ``g``. ``path[:, -2]`` is the
+clock: one stamp per row, rising from start to goal. ``path[:, -1]`` is the
+cost ``g``; Bi-IGHA* gives it a minus sign on the goal half, so it is no clock.
 """
 
 from __future__ import annotations
@@ -15,7 +14,7 @@ import numpy as np
 
 def path_index(path: np.ndarray, t_now: float) -> int:
     # First row whose stamped sim time is at or after t_now.
-    i = int(np.searchsorted(path[:, -1], t_now, side="left"))
+    i = int(np.searchsorted(path[:, -2], t_now, side="left"))
     return min(i, len(path) - 1)
 
 
@@ -23,8 +22,8 @@ def ref_window(path: np.ndarray, t_now: float, horizon: int, stride: int) -> np.
     # Path rows are physics substeps. One tracker step spans `stride` of them.
     i = path_index(path, t_now)
     idx = np.clip(i + np.arange(horizon) * stride, 0, len(path) - 1)
-    # State columns only. The last column is g.
-    return path[idx, :-1]
+    # State columns only. The last two are the clock and g.
+    return path[idx, :-2]
 
 
 def need_plan(path, t_now: float, stride: int) -> bool:
@@ -43,9 +42,9 @@ def open_loop_command(path, controls, t_now: float) -> Optional[np.ndarray]:
     """
     if path is None or len(path) == 0 or len(controls) == 0:
         return None
-    if float(t_now) > float(path[-1, -1]):
+    if float(t_now) > float(path[-1, -2]):
         return None
-    i = int(np.searchsorted(path[:, -1], t_now, side="right"))
+    i = int(np.searchsorted(path[:, -2], t_now, side="right"))
     i = min(i, len(controls) - 1)
     return np.asarray(controls[i], dtype=np.float64).copy()
 

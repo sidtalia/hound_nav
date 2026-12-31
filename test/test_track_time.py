@@ -13,41 +13,39 @@ from hound_nav.traj_buffer import TrajBuffer
 
 
 def _path():
-    # Two edges. Eight rows share one g, then eight share the next.
-    g = np.repeat([0.8, 1.6], 8)
-    rows = np.zeros((16, 7), dtype=np.float64)
+    # Two edges of eight rows, 0.1 s apart. The second is from the goal half of
+    # Bi-IGHA*: its g is the cost to the goal, with a minus sign.
+    rows = np.zeros((16, 8), dtype=np.float64)
     rows[:, 0] = np.arange(16, dtype=np.float64)
     rows[:, 3] = 1.0
     rows[:, 4] = 0.2
     rows[:, 5] = 0.1
-    rows[:, -1] = g
+    rows[:, -2] = np.arange(1, 17) / 10
+    rows[:, -1] = np.repeat([0.8, -0.8], 8)
     return rows
 
 
-def test_path_index_lands_on_the_edge_stamp():
+def test_path_index_follows_the_clock():
     path = _path()
-    # First edge is stamped with its end time, so t=0.8 is still that edge.
     assert path_index(path, 0.0) == 0
-    assert path_index(path, 0.8) == 0
+    assert path_index(path, 0.8) == 7
     assert path_index(path, 0.81) == 8
     assert path_index(path, 5.0) == 15
 
 
-def test_ref_window_steps_by_stride_and_drops_g():
+def test_ref_window_steps_by_stride_and_keeps_the_state():
     path = _path()
     window = ref_window(path, 0.0, horizon=4, stride=2)
     assert window.shape == (4, 6)
     assert list(window[:, 0]) == [0.0, 2.0, 4.0, 6.0]
 
 
-def test_need_plan_holds_until_the_last_edge():
+def test_need_plan_holds_until_the_last_row():
     path = _path()
     assert need_plan(None, 0.0, 1) is True
     assert need_plan(path, 0.0, 1) is False
-    # Last edge shares one g, so the index stays on its first row until the
-    # clock passes that stamp. Then searchsorted falls off the end.
-    assert need_plan(path, 1.6, 1) is False
-    assert need_plan(path, 1.61, 1) is True
+    assert need_plan(path, 1.5, 1) is False
+    assert need_plan(path, 1.51, 1) is True
 
 
 def test_open_loop_uses_the_next_row_and_stops_past_the_end():
@@ -80,9 +78,9 @@ def test_time_horizon_is_body_relative():
 
 
 if __name__ == "__main__":
-    test_path_index_lands_on_the_edge_stamp()
-    test_ref_window_steps_by_stride_and_drops_g()
-    test_need_plan_holds_until_the_last_edge()
+    test_path_index_follows_the_clock()
+    test_ref_window_steps_by_stride_and_keeps_the_state()
+    test_need_plan_holds_until_the_last_row()
     test_open_loop_uses_the_next_row_and_stops_past_the_end()
     test_clamp_matches_planner_caps()
     test_time_horizon_is_body_relative()

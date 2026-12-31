@@ -107,8 +107,8 @@ class Manager:
         self.count["plans"] += 1
         self.found_one, self.expansions = True, self.default_expansions
         stored = np.array(path, dtype=np.float64)
-        if stored.shape[1] >= 5:
-            stored[:, -1] += asked[1]  # the path's time starts at the query
+        if stored.shape[1] >= 6:
+            stored[:, -2] += asked[1]  # the path's clock starts at the query
         self.traj.replace(stored)
         return [self._path(path)]
 

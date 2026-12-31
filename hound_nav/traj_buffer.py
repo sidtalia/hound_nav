@@ -203,7 +203,7 @@ class TrajBuffer:
         timesteps: int,
         stride: int = 1,
     ) -> Optional[np.ndarray]:
-        """Body-relative window on ``path[:, -1]`` (``g``), state columns only.
+        """Body-relative window on ``path[:, -2]`` (the clock), state columns only.
 
         xy is shifted into the robot frame. Yaw and body velocity stay as stored
         so the controller can put the window back into the map frame.
@@ -211,7 +211,6 @@ class TrajBuffer:
         path = self._path
         if path is None or len(path) < 1 or int(timesteps) < 1 or path.shape[1] < 2:
             return None
-        # ponytail: g is one stamp per edge, shared by that edge's intermediates.
         window = np.array(
             ref_window(path, float(t_now), int(timesteps), int(stride)),
             dtype=np.float64,
